@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+.codex/
+.env*
+*.jsonl
+*.vscdb*
+*.app/

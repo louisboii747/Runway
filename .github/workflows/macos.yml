@@ -1,0 +1,13 @@
+name: macOS
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: make build
+      - run: make test
+      - run: make app
+      - run: test "$(plutil -extract LSUIElement raw .build/Runway.app/Contents/Info.plist)" = true
