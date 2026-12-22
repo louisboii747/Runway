@@ -18,6 +18,7 @@ private enum Page: String, CaseIterable, Identifiable {
 
 @MainActor struct Dashboard: View {
     let store: TelemetryStore
+    let refresh: () -> Void
     @State private var selection: Page? = .overview
 
     var body: some View {
@@ -31,37 +32,44 @@ private enum Page: String, CaseIterable, Identifiable {
                     HStack {
                         Text((selection ?? .overview).rawValue).font(.largeTitle.bold())
                         Spacer()
-                        Text("Demo data").foregroundStyle(.secondary)
+                        Text(store.dataLabel).foregroundStyle(.secondary)
                     }
                     switch selection ?? .overview {
                     case .overview:
                         QuotaCards(store: store)
-                        Text("Burn pace · percentage points per hour").font(.headline)
-                        Chart(store.usages) { row in
-                            if let pace = BurnPaceCalculator.estimate(row, at: store.now) {
-                                BarMark(x: .value("Points per hour", pace.pointsPerHour),
-                                        y: .value("Window", row.id))
-                                    .foregroundStyle(pace.runsOutEarly ? Color.orange : Color.teal)
-                            }
-                        }.frame(height: 120)
+                        if store.usages.contains(where: { BurnPaceCalculator.estimate($0, at: store.now) != nil }) {
+                            Text("Burn pace · percentage points per hour").font(.headline)
+                            Chart(store.usages) { row in
+                                if let pace = BurnPaceCalculator.estimate(row, at: store.now) {
+                                    BarMark(x: .value("Points per hour", pace.pointsPerHour),
+                                            y: .value("Window", row.id))
+                                        .foregroundStyle(pace.runsOutEarly ? Color.orange : Color.teal)
+                                }
+                            }.frame(height: 120)
+                        }
                         sourceHealth
                     case .audit:
-                        Text("Review contexts over 100k tokens or more than 20k repeated tokens. These are demo heuristics.")
-                            .foregroundStyle(.secondary)
-                        ForEach(store.usages) { row in
-                            if let metric = row.waste {
-                                let flagged = metric.contextTokens > 100000 || metric.repeatedTokens > 20000
-                                GroupBox {
-                                    LabeledContent("Context tokens") { Text(metric.contextTokens.formatted()) }
-                                    LabeledContent("Repeated tokens") { Text(metric.repeatedTokens.formatted()) }
-                                } label: {
-                                    Label(row.agent, systemImage: flagged ? "exclamationmark.triangle" : "checkmark.circle")
-                                        .foregroundStyle(flagged ? Color.orange : Color.teal)
+                        if store.isDemo {
+                            Text("Review contexts over 100k tokens or more than 20k repeated tokens. These are demo heuristics.")
+                                .foregroundStyle(.secondary)
+                            ForEach(store.usages) { row in
+                                if let metric = row.waste {
+                                    let flagged = metric.contextTokens > 100000 || metric.repeatedTokens > 20000
+                                    GroupBox {
+                                        LabeledContent("Context tokens") { Text(metric.contextTokens.formatted()) }
+                                        LabeledContent("Repeated tokens") { Text(metric.repeatedTokens.formatted()) }
+                                    } label: {
+                                        Label(row.agent, systemImage: flagged ? "exclamationmark.triangle" : "checkmark.circle")
+                                            .foregroundStyle(flagged ? Color.orange : Color.teal)
+                                    }
                                 }
                             }
+                        } else {
+                            ContentUnavailableView("No waste metrics", systemImage: "magnifyingglass",
+                                                   description: Text("Local quota reports do not provide waste measurements."))
                         }
                     case .history:
-                        Text("Quota used (%) · last hour").font(.headline)
+                        Text("Quota used (%) · current reset cycle").font(.headline)
                         Chart {
                             ForEach(store.usages) { row in
                                 ForEach(row.history, id: \.time) { sample in
@@ -81,10 +89,29 @@ private enum Page: String, CaseIterable, Identifiable {
 
     private var sourceHealth: some View {
         GroupBox("Source health") {
-            ForEach(store.sources) { source in
-                LabeledContent(source.id, value: source.status)
-            }
-            Text("Local agent readers are inactive in demo mode.").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Picker("Data source", selection: Binding(get: { store.mode }, set: { mode in
+                        store.select(mode)
+                        refresh()
+                    })) {
+                        ForEach(SourceMode.allCases, id: \.self) { Text($0.rawValue) }
+                    }.pickerStyle(.segmented)
+                    Button("Refresh Now", action: refresh)
+                }
+                ForEach(store.sources) { source in
+                    LabeledContent(source.id, value: source.status.rawValue)
+                    if let date = source.updated {
+                        LabeledContent("Last successful update", value: date.formatted())
+                    }
+                    if !source.windows.isEmpty {
+                        LabeledContent("Detected windows", value: source.windows.joined(separator: " · "))
+                    }
+                }
+                if store.isDemo {
+                    Text("Local agent readers are inactive in demo mode.").foregroundStyle(.secondary)
+                }
+            }.padding(6)
         }
     }
 }

@@ -8,12 +8,6 @@ public struct ClaudeProvider: AgentProvider {
     public func read(at date: Date) async throws -> [AgentUsage] { [] }
 }
 
-public struct CodexProvider: AgentProvider {
-    public let name = "Codex"
-    public init() {}
-    public func read(at date: Date) async throws -> [AgentUsage] { [] }
-}
-
 public struct GeminiProvider: AgentProvider {
     public let name = "Gemini CLI"
     public init() {}

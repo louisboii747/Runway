@@ -15,7 +15,7 @@ final class RunwayTests: XCTestCase {
     @MainActor func testLowestAndIsolation() async throws {
         let store = TelemetryStore(providers: [BrokenProvider(), MockAgentProvider(start: start)])
         await store.refresh(at: start)
-        XCTAssertEqual(store.sources.first?.status, "Unavailable")
+        XCTAssertEqual(store.sources.first?.status, .failed)
         XCTAssertEqual(store.usages.count, 3)
         let lowest = try XCTUnwrap(store.lowest)
         XCTAssertEqual(lowest.agent, "Claude")

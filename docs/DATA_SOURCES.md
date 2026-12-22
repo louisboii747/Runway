@@ -1,12 +1,19 @@
 # Local sources
 
-Only MockAgentProvider is registered. The following are candidate paths and formats to validate against sanitised fixtures. Layouts may vary by version.
+## Codex CLI
 
-| Provider | Candidate path | Evidence to look for |
-| --- | --- | --- |
-| Claude Code | ~/.claude/projects/**/*.jsonl | Session messages and token usage metadata. Require explicit limit evidence for quota. |
-| Codex CLI | ~/.codex/sessions/**/*.jsonl | Inspect event_msg records with payload.type equal to token_count. Look for payload.rate_limits primary and secondary windows with used_percent, window_minutes and resets_at. |
-| Gemini CLI | ~/.gemini/tmp/*/chats/session-*.json | Session and turn metadata, possibly token totals. Quota availability is unverified. |
-| Cursor (phase 2) | ~/Library/Application Support/Cursor/User/globalStorage/state.vscdb | SQLite state. Verify relevant keys first and require read-only access without journal or sidecar writes. |
+Runway reads JSONL files under `~/.codex/sessions/`. An absolute `CODEX_HOME` in the launching process selects `$CODEX_HOME/sessions/` instead. Finder may lack variables set in an interactive shell. Runway keeps the roots separate to avoid mixing installations.
 
-Start with synthetic Codex fixtures. Validate reset timestamp units and window durations. Keep the newest valid sample per window and timestamp, split cycles at resets, skip malformed or incomplete lines and ignore unrelated content. Test rotation and truncation before enabling incremental reads. Never infer remaining quota from token counts alone. Never read auth files, export messages or persist raw events.
+The reader checks the root and up to three numeric date levels, newest directories first. Discovery visits at most 32 directories and 2,048 entries per directory, stopping descent after finding 64 candidates. It checks up to 16 recently modified files. Symlink entries are skipped. A first read or replacement uses the last 512 KiB per file. Unchanged files skip parsing. A changed file resumes at the last complete newline after checking a short fingerprint. Rotation, shrinking, a changed boundary or excessive growth triggers a fresh tail. The cache holds up to 1,024 quota points per file. Sparse reports outside these bounds can be missed.
+
+The verified schema uses an ISO 8601 event timestamp, type `event_msg`, payload type `token_count` and `payload.rate_limits`. Primary and secondary independently report `used_percent`, positive `window_minutes` and `resets_at` in Unix seconds. Observed durations include 300 and 10,080 minutes. Other explicit durations remain distinct. Remaining percentage is 100 minus the reported usage. Token totals provide no quota evidence.
+
+Only the Codex pool and legacy events without a pool ID qualify. The latest valid event selects the scope. A process-local hash separates plans, pools and explicit accounts. Without account evidence, each file is isolated. This can omit a window available only in another session. An unmarked account change within a single file cannot be reliably identified.
+
+Within that scope, each duration uses its newest valid reading. Duplicate samples collapse and history stops at a different reset or usage decrease. A partial final line waits for a newline. Reports older than an hour and expired windows are stale. A reset alone never implies a replenished balance.
+
+Session files are read-only. Only telemetry fields are decoded from candidate events. No raw lines, account identifiers, paths or errors are published or saved. Runway does not read authentication files, export messages, contact providers or estimate live Waste Audit metrics.
+
+## Other sources
+
+MockAgentProvider supplies synthetic data exclusively in Demo. Claude Code, Gemini CLI and Cursor are unregistered stubs. Each future provider must validate explicit quota evidence with synthetic fixtures before registration.

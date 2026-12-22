@@ -1,9 +1,19 @@
 # Architecture
 
-Runway uses a dependency-free Swift package. Core defines AgentProvider, immutable snapshots and an observable main-actor TelemetryStore. Providers and Services each depend only on Core. The macOS executable assembles them in AppDelegate. A future Rust tray client can implement the same data contract without depending on AppKit.
+Runway is a dependency-free Swift package. Core defines AgentProvider, immutable quota snapshots, SourceStatus and the observable main-actor TelemetryStore. Providers and Services each depend only on Core. The AppKit entry point wires the live provider and a separate mock provider. SwiftUI views consume normalised snapshots.
 
-A cancellable poll reads providers serially on launch and then sleeps for 60 seconds between refreshes. Each provider returns one AgentUsage per unique agent/window, with strictly ordered percentage-used samples in the current reset cycle. Provider failures become generic health messages. Expired windows drop out. The store publishes one batch and selects the lowest remaining percentage.
+## Process ownership
 
-Pace is the change in percentage points divided by elapsed hours. Orange means sustained usage at that rate would consume more than the remaining balance before reset. A single sample has no pace. Waste flags are illustrative heuristics and cannot establish actual billing.
+Before creating NSApplication, the delegate, providers or windows, SingleInstance registers for a payload-free local dashboard request and attempts a nonblocking exclusive advisory lock in the user's Application Support directory. Debug and packaged builds share the uk.louisdev.Runway identity, lock and source preference suite. A losing launcher sends the request and returns. Finder reopen events also route to the same dashboard.
 
-The accessory app owns an NSStatusItem, transient SwiftUI popover and one lazily created dashboard window. Only alert preferences persist. History lives in memory. NotificationManager calculates upward crossings only. Future delivery should deduplicate per window and confirm reset from fresh data. The HTTP stub has no listener. Any implementation must be opt-in, read-only, bound to 127.0.0.1 and exclude session content and identifiers.
+The owner holds the descriptor for its lifetime. The kernel releases it on exit, including crashes. The empty file stays in place so contenders always lock the same inode. No process lookup or termination is required. The accessory app owns one status item, a transient popover and a reusable dashboard. Quit cancels polling, closes views and removes the status item. The notification observer belongs to the process owner.
+
+## Refresh and display
+
+LocalPoller starts a cancellable read and sleeps 60 seconds between batches. Refresh Now and mode changes cancel the previous loop. The store discards cancelled and superseded results. Switching modes clears old snapshots before reading the newly selected source. Automatic and Live both poll real providers. Only an explicit Demo selection uses synthetic readings.
+
+The Codex actor performs discovery, parsing and history selection off the main actor. Source health reports the latest successful event time and detected durations. The store excludes expired and stale readings before selecting the lowest remaining balance.
+
+Burn pace measures percentage points used per hour over a nondecreasing series spanning at least 60 seconds in one reset cycle. Orange indicates projected consumption above remaining quota before reset. A red ring takes priority at 90% usage. The status button uses AppKit's plain title and template image rendering. Only warning images supply their own colour.
+
+Mode and alert preferences persist locally. Quota history stays in memory. NotificationManager calculates threshold crossings only. The HTTP stub has no listener. Any future endpoint must be opt-in, read-only, bound to 127.0.0.1 and limited to anonymous aggregates.
